@@ -14,7 +14,11 @@ operator+ 與 operator-（Combine）:先檢查兩矩陣維度是否一致,再把
 Transpose():把原矩陣每個非零項的 (row, col, value) 翻轉成 (col, row, value),重新排好順序後建立轉置後的矩陣<br>
 operator*：先確認 A.Cols() == B.Rows(),把符合 A.col == B.row 的項次相乘得到 (A.row, B.col, value),再依 (row, col) 排序、合併同座標乘積並濾掉 0,最後建出結果矩陣<br>
 ##舉例說明
-(2x+1)(x+3) A 為 2 2 1 1 0、B 為 2 1 1 3 0:
+A矩陣:[
+0 4 0
+0 7 3
+0 4 0
+]
 |座標(row,col) |值 value|
 |---|---|
 |(0, 0)| 2 |
