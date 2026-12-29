@@ -4,46 +4,40 @@
 
 ## 解題說明
 想法<br>
-ChainNode、Chain、ChainIterator：先建好基礎的鏈結串列節點、串列與迭代器，讓串列可以用 Begin()、End() 搭配 ++、* 走訪元素<br>
-TermNode 結構：用來儲存多項式中的單一非零項，包含 coef（係數）、exp（指數）與 link（指向下一個節點的指標）
-，表頭節點則設 exp = -1 當作環狀串列的起終點基準<br>
-Polynomial 類別：使用附表頭節點的環狀鏈結串列儲存多項式，空串列時表頭指回自己，各項維持指數由大到小排序，且相同指數只會留一項<br>
-BorrowNode 與 ReturnNode（Available List）：回收池 avail 裡有節點就先拿來重用，沒有才 new；不用或被移除的節點則還回 avail 串列，最後在程式結束前等所有多項式解構完，再呼叫 ReleaseAvail() 真正 delete 掉，避免記憶體洩漏<br>
-複製建構子、賦值運算子與解構子：複製與賦值都做深拷貝，各自取得獨立節點；賦值運算子會先判斷 this == &a 防止自己指定給自己時把資料清空；解構子則把整條環狀串列（含表頭）歸還給 avail<br>
-operator>> 與 operator<<：讀入時先清空舊資料，再依序讀入項數與係數、指數，透過 InsertOrdered 做到排序、同指數合併與係數為 0 自動移除；輸出時走訪環狀串列印出好讀的代數式（零多項式顯示 0）<br>
-operator+ 與 operator-（LinearCombine）：用兩個指標同步走訪兩個多項式去比對指數，指數較大者先接進結果，指數相同就把係數相加或相減，若算出來係數變 0 就不建立節點保留<br>
-operator*：用雙層迴圈拿 A 的每一項去乘 B 的每一項（係數相乘、指數相加），再用 InsertOrdered 放進結果裡自動排序與合併同次項<br>
-Evaluate：走訪每一個非零項，用 coef * pow(x, exp) 算出數值後全部加起來，最後轉成 float 回傳<br>
+Triple結構:用來打包稀疏矩陣裡的一個非零項包含 row（列）col（欄）與 value（數值）方便在建表,複製與運算時傳遞座標資料<br>
+MatrixNode結構:代表稀疏矩陣串列中的一個節點存有 row、col、value、isHeader 以及 rowLink（列走訪／環狀指標）、colLink（欄環狀指標)和 availNext（回收池專用指標 避免跟矩陣連線搞混）<br>
+Matrix類別:參考課本Program 4.29的程式,但改成整張矩陣共用一個 headnode,headnode->rowLink 指向維度節點（存 rows、cols 與非零項數量 nnz）,非零元素節點則按列、欄順序串成主走訪鏈並接上對應的欄環狀串列<br>
+BorrowNode 與 ReturnNode:回收池 avail 有節點就先拿來重複用 沒有才new 不用或拆掉的節點先放回avail,最後在程式結束前等 A、B 離開 {} 作用域解構完,再呼叫 ReleaseAvail(),真正delete掉避免記憶體洩漏<br>
+複製建構子、賦值運算子與解構子:複製與賦值都做深拷貝 各自拿獨立節點,不會共用同一批指標,賦值運算子會先判斷this == &a 避免自己指定給自己時把資料清掉,解構子則把整張矩陣的節點（含維度節點與 headnode)還給avail<br>
+operator>> 與 operator<<:讀入時先讀維度 再逐行讀 (row, col, value) 三元組直到-1-1 0 結束,略過0與越界項後重建內部結構,輸出時則依照老師要求的格式,把整張二維矩陣補0印出來 一列換一行<br>
+operator+ 與 operator-（Combine）:先檢查兩矩陣維度是否一致,再把兩邊的非零項照 (row, col) 同步合併,同座標就相加或相減,算出來變0就不保留，最後重建結果矩陣<br>
+Transpose():把原矩陣每個非零項的 (row, col, value) 翻轉成 (col, row, value),重新排好順序後建立轉置後的矩陣<br>
+operator*：先確認 A.Cols() == B.Rows(),把符合 A.col == B.row 的項次相乘得到 (A.row, B.col, value),再依 (row, col) 排序、合併同座標乘積並濾掉 0,最後建出結果矩陣<br>
 ##舉例說明
 (2x+1)(x+3) A 為 2 2 1 1 0、B 為 2 1 1 3 0:
-|a的項 |乘所B所有項得到的temp|result(用Add累積)|
-|---|---|---|
-|2x    | 2x^2,6x          |2x^2+6x             |
-|1    | x,3                |2x^2+7x+3          |
-
-環狀串列（header node）的樣子，例如 5x^3 - 4x + 7：
-```
-head(exp=-1) -> [5|3] -> [-4|1] -> [7|0] -> 回到head
-```
-空的多項式：
-```
-head(exp=-1) -> 回到head自己
-```
+|座標(row,col) |值 value|
+|---|---|
+|(0, 0)| 2 |
+|(1, 0)| 4 |
+|(1, 3)| 3 |
+|(3, 0)| 8 |
+|(3, 3)| 1 |
+|(4, 2)| 6 |
 ## 輸入格式
-項數 係數 指數 係數 指數...,例如 `3 4 2 1 1 -2 0` 代表 4x^2 + x - 2
+先給維度 rows cols,接著每行一個三元組 r c v,最後用 -1 -1 0 結束,例如：
+3 3
+0 1 4
+1 1 7
+1 2 3
+2 1 4
+-1 -1 0
 ## 選單功能<br>
-1.輸入A<br>
-2.輸入B<br>
-3.顯示A和B<br>
-4.A+B<br>
-5.A-B<br>
-6.A*B<br>
-7.代入x求A的值<br>
-8.代入x求B的值<br>
-9.測試複製建構子與指定運算子<br>
-10.測試Chain與ChainIterator<br>
-11.顯示available-space list的節點數<br>
-0.離開<br>
+1.(A + B)<br>
+2.(A - B)<br>
+3.(A * B)<br>
+4.Transpose<br>
+5.Show A and B<br>
+0.Exit<br>
 ## 程式實作
 ```cpp
 #include <fstream>//讀寫檔案用（用來載入 A.txt B.txt）
